@@ -96,7 +96,8 @@ std::pair<ov::genai::EncodedResults, bool> decode(std::shared_ptr<ov::genai::Whi
                                                   const bool return_timestamps,
                                                   const ov::genai::WhisperGenerationConfig& config,
                                                   ov::genai::RawPerfMetrics& raw_metrics,
-                                                  ov::genai::WhisperRawPerfMetrics& whisper_raw_metrics) {
+                                                  ov::genai::WhisperRawPerfMetrics& whisper_raw_metrics,
+                                                  std::vector<float>& log_probs) {
     ov::genai::SequenceGroup::Ptr sequence_group =
         std::make_shared<ov::genai::SequenceGroup>(0, input_ids, config);
 
@@ -250,6 +251,11 @@ std::pair<ov::genai::EncodedResults, bool> decode(std::shared_ptr<ov::genai::Whi
     results.tokens.push_back(sequence->get_generated_ids());
     results.scores.push_back(score);
 
+    // The sampler computes token log-probabilities only for greedy and multinomial sampling
+    if (config.logprobs > 0 && !config.is_beam_search()) {
+        log_probs = sequence->get_generated_log_probs();
+    }
+
     ov::genai::GenerationFinishReason finish_reason = sequence->get_finish_reason();
     if (sequence_group->handle_stopped() && finish_reason == ov::genai::GenerationFinishReason::NONE) {
         finish_reason = sequence_group->get_generation_stream()->get_finish_reason();
@@ -398,6 +404,7 @@ WhisperGenerateResult whisper_generate(const ov::genai::WhisperGenerationConfig&
             chunk_sot_tokens.push_back(config.no_timestamps_token_id);
         }
 
+        std::vector<float> chunk_log_probs;
         auto [chunk_result, cancelled] = decode(decoder,
                                                 chunk_sot_tokens,
                                                 hidden_state_tensor,
@@ -406,7 +413,8 @@ WhisperGenerateResult whisper_generate(const ov::genai::WhisperGenerationConfig&
                                                 return_timestamps,
                                                 config,
                                                 raw_metrics,
-                                                result.perf_metrics.whisper_raw_metrics);
+                                                result.perf_metrics.whisper_raw_metrics,
+                                                chunk_log_probs);
         decoder->reset_state();
         std::vector<int64_t> chunk_output_tokens = chunk_result.tokens[0];
 
@@ -415,7 +423,8 @@ WhisperGenerateResult whisper_generate(const ov::genai::WhisperGenerationConfig&
                                                                   config,
                                                                   feature_extractor.nb_max_frames,
                                                                   time_precision,
-                                                                  chunk_time_offset);
+                                                                  chunk_time_offset,
+                                                                  chunk_log_probs);
 
             utils::filter_non_segment_metrics(raw_metrics,
                                               result.perf_metrics.whisper_raw_metrics,

@@ -6072,6 +6072,8 @@ class WhisperDecodedResultChunk:
         :param start_ts chunk start time in seconds
         :param end_ts   chunk end time in seconds
         :param text     chunk text
+        :param token_ids       tokens of the chunk text, filled only when logprobs > 0 is set in the generation config
+        :param token_logprobs  log-probability of each token in token_ids
     """
     def __init__(self) -> None:
         ...
@@ -6083,6 +6085,12 @@ class WhisperDecodedResultChunk:
         ...
     @property
     def text(self) -> str:
+        ...
+    @property
+    def token_ids(self) -> list[int]:
+        ...
+    @property
+    def token_logprobs(self) -> list[float]:
         ...
 class WhisperDecodedResults:
     """

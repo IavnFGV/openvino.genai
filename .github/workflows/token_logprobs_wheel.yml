@@ -1,0 +1,75 @@
+name: Token logprobs wheel (Windows)
+
+on:
+  push:
+    branches: [whisper-token-logprobs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: token-logprobs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel
+        run: python -m pip wheel -v --no-deps --wheel-dir wheels --config-settings='override=wheel.build_tag="1vdlogprobs"' .
+      - name: Checksum
+        run: Get-FileHash wheels/*.whl -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genai-wheel
+          path: wheels/*.whl
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: genai-wheel
+          path: wheels
+      - name: Install
+        run: |
+          python -m pip install openvino==2026.4.1 openvino-tokenizers==2026.4.1.0 numpy huggingface_hub pytest
+          python -m pip install --no-deps (Get-Item wheels/*.whl).FullName
+      - name: Token logprobs tests
+        run: python -m pytest -v --noconftest -c NUL --rootdir . tests/python_tests/test_whisper_token_logprobs.py
+
+  upstream-tests:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: genai-wheel
+          path: wheels
+      - name: Install
+        run: |
+          python -m pip install openvino==2026.4.1 openvino-tokenizers==2026.4.1.0
+          python -m pip install -r tests/python_tests/requirements.txt
+          python -m pip install --no-deps --force-reinstall (Get-Item wheels/*.whl).FullName
+      - name: Existing static Whisper tests
+        run: python -m pytest -v tests/python_tests/test_whisper_pipeline_static.py

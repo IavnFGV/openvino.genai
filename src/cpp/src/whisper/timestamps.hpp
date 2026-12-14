@@ -21,7 +21,8 @@ ExtractedSegments extract_segments(const std::vector<int64_t>& tokens,
                                    const ov::genai::WhisperGenerationConfig& config,
                                    const size_t nb_max_frames,
                                    const float time_precision,
-                                   const float time_offset = 0.f);
+                                   const float time_offset = 0.f,
+                                   const std::vector<float>& log_probs = {});
 
 }  // namespace genai
 }  // namespace ov

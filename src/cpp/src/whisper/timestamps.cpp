@@ -10,7 +10,10 @@ ov::genai::ExtractedSegments extract_segments(const std::vector<int64_t>& tokens
                                               const ov::genai::WhisperGenerationConfig& config,
                                               const size_t nb_max_frames,
                                               const float time_precision,
-                                              const float time_offset) {
+                                              const float time_offset,
+                                              const std::vector<float>& log_probs) {
+    OPENVINO_ASSERT(log_probs.empty() || log_probs.size() == tokens.size(),
+                    "Number of token log-probabilities must match the number of tokens");
     ov::genai::ExtractedSegments extracted_segments;
     std::optional<int64_t> token_start = std::nullopt;
     const size_t timestamp_begin = config.no_timestamps_token_id + 1;
@@ -81,6 +84,14 @@ ov::genai::ExtractedSegments extract_segments(const std::vector<int64_t>& tokens
     // to the end of frame
     if (!token_start.has_value()) {
         extracted_segments.last_offset = nb_max_frames;
+    }
+
+    // segments and segment_ranges are filled in pairs, so a range also selects the log-probabilities of its segment
+    if (!log_probs.empty()) {
+        for (size_t i = 0; i < extracted_segments.segments.size(); i++) {
+            const auto& [begin, end] = extracted_segments.segment_ranges[i];
+            extracted_segments.segments[i].m_log_probs = {log_probs.begin() + begin, log_probs.begin() + end};
+        }
     }
 
     return extracted_segments;

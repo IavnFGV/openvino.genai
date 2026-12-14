@@ -74,6 +74,8 @@ auto whisper_decoded_result_chunk = R"(
     :param start_ts chunk start time in seconds
     :param end_ts   chunk end time in seconds
     :param text     chunk text
+    :param token_ids       tokens of the chunk text, filled only when logprobs > 0 is set in the generation config
+    :param token_logprobs  log-probability of each token in token_ids
 )";
 
 auto whisper_generation_config_docstring = R"(
@@ -335,7 +337,9 @@ void init_whisper_pipeline(py::module_& m) {
         .def_readonly("end_ts", &WhisperDecodedResultChunk::end_ts)
         .def_property_readonly("text", [](WhisperDecodedResultChunk& chunk) {
             return pyutils::handle_utf8(chunk.text);
-        });
+        })
+        .def_readonly("token_ids", &WhisperDecodedResultChunk::token_ids)
+        .def_readonly("token_logprobs", &WhisperDecodedResultChunk::token_logprobs);
 
     py::class_<WhisperWordTiming>(m, "WhisperWordTiming", "Structure to store word-level timestamps")
         .def(py::init<>())

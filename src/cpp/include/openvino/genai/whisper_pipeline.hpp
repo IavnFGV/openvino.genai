@@ -78,6 +78,11 @@ struct WhisperDecodedResultChunk {
     // can happen if audio is cut off in the middle of a word
     float end_ts = -1.0f;
     std::string text;
+
+    // Tokens of the chunk text (without timestamp tokens) and the log-probability of each of them.
+    // Filled only when WhisperGenerationConfig::logprobs > 0 and beam search is not used.
+    std::vector<int64_t> token_ids = {};
+    std::vector<float> token_logprobs = {};
 };
 
 struct WhisperDecodedResults {

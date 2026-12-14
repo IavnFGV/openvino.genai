@@ -22,6 +22,8 @@ struct Segment {
     float m_start;
     float m_end;
     std::vector<int64_t> m_tokens;
+    // One value per token in m_tokens. Empty unless log-probabilities were requested.
+    std::vector<float> m_log_probs = {};
 };
 
 struct SotTokensResult {

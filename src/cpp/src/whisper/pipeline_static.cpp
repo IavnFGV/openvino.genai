@@ -307,7 +307,8 @@ std::pair<ov::genai::EncodedResults, bool> full_decode(ov::Tensor& encoder_hidde
                                                        ov::genai::WhisperRawPerfMetrics& whisper_raw_metrics,
                                                        const std::shared_ptr<ov::genai::StreamerBase> streamer,
                                                        ov::genai::Sampler& sampler,
-                                                       ov::genai::SequenceGroup::Ptr sequence_group) {
+                                                       ov::genai::SequenceGroup::Ptr sequence_group,
+                                                       std::vector<float>& log_probs) {
     auto handle = std::make_shared<ov::genai::GenerationHandleImpl>(sequence_group->get_generation_stream(),
                                                                     sequence_group->get_sampling_parameters());
 
@@ -364,6 +365,11 @@ std::pair<ov::genai::EncodedResults, bool> full_decode(ov::Tensor& encoder_hidde
     auto sequence = sequence_group->get_finished_sequences().front();
     results.tokens[0] = sequence->get_generated_ids();
     results.scores[0] = sequence->get_cumulative_log_prob();
+
+    // The sampler computes token log-probabilities only for greedy and multinomial sampling
+    if (config.logprobs > 0 && !config.is_beam_search()) {
+        log_probs = sequence->get_generated_log_probs();
+    }
     results.finish_reasons[0] = sequence->get_finish_reason();
     if (results.finish_reasons[0] == ov::genai::GenerationFinishReason::NONE && sequence_group->handle_stopped()) {
         results.finish_reasons[0] = sequence_group->get_generation_stream()->get_finish_reason();
@@ -1208,6 +1214,7 @@ WhisperDecodedResults WhisperPipeline::StaticWhisperPipeline::generate(
 
         SequenceGroup::Ptr sequence_group = std::make_shared<SequenceGroup>(0, chunk_sot_tokens, config);
 
+        std::vector<float> chunk_log_probs;
         auto [results, cancelled] = full_decode(hidden_state_tensor,
                                                 config,
                                                 m_models,
@@ -1217,7 +1224,8 @@ WhisperDecodedResults WhisperPipeline::StaticWhisperPipeline::generate(
                                                 perf_metrics.whisper_raw_metrics,
                                                 streamer_ptr,
                                                 m_sampler,
-                                                sequence_group);
+                                                sequence_group,
+                                                chunk_log_probs);
 
         std::vector<int64_t> chunk_output_tokens = results.tokens[0];
 
@@ -1226,7 +1234,8 @@ WhisperDecodedResults WhisperPipeline::StaticWhisperPipeline::generate(
                                                                   config,
                                                                   m_feature_extractor.nb_max_frames,
                                                                   time_precision,
-                                                                  chunk_time_offset);
+                                                                  chunk_time_offset,
+                                                                  chunk_log_probs);
 
             ov::genai::utils::filter_non_segment_metrics(raw_metrics,
                                                           perf_metrics.whisper_raw_metrics,
@@ -1303,6 +1312,10 @@ WhisperDecodedResults WhisperPipeline::StaticWhisperPipeline::generate(
             decode_start_time = std::chrono::steady_clock::now();
             chunks.push_back(
                 WhisperDecodedResultChunk{segment.m_start, segment.m_end, m_tokenizer.decode(segment.m_tokens)});
+            if (!segment.m_log_probs.empty()) {
+                chunks.back().token_ids = segment.m_tokens;
+                chunks.back().token_logprobs = segment.m_log_probs;
+            }
             result.perf_metrics.raw_metrics.detokenization_durations.emplace_back(
                     PerfMetrics::get_microsec(std::chrono::steady_clock::now() - decode_start_time));
         }

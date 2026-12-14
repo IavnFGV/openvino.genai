@@ -159,6 +159,10 @@ public:
                 decode_start_time = std::chrono::steady_clock::now();
                 chunks.push_back(
                     WhisperDecodedResultChunk{segment.m_start, segment.m_end, m_tokenizer.decode(segment.m_tokens)});
+                if (!segment.m_log_probs.empty()) {
+                    chunks.back().token_ids = segment.m_tokens;
+                    chunks.back().token_logprobs = segment.m_log_probs;
+                }
                 result.perf_metrics.raw_metrics.detokenization_durations.emplace_back(
                     PerfMetrics::get_microsec(std::chrono::steady_clock::now() - decode_start_time));
             }
